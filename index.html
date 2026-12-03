@@ -4787,6 +4787,51 @@ function resetAll(){
     var list=document.createElement('div'); list.className='addr-ac-list'; list.style.display='none'; wrap.appendChild(list);
     var t=null;
     function close(){ list.style.display='none'; list.innerHTML=''; }
+
+    /* WRONG-ADDRESS GATE - ported from roof-inspector (KCC-2026-040, fixed there 2026-10-13,
+       never propagated here until 2026-12-02). The picked address names the Drive job folder, the
+       engine folder and every document from this inspection, so a mis-tap costs a full re-file.
+       The prediction list IS the trap: "226 West Main" comes back with the SAME house number in
+       Lebanon, Belleville, Collinsville AND Mascoutah, and the only thing separating the right
+       pick from four wrong ones is the town, in small grey text on the same line. So: confirm the
+       pick out loud, and name the other towns that matched the same number. */
+    function confirmAddress(chosen, otherTowns, onYes, inpEl){
+      var full=[chosen.street, chosen.city, chosen.st, chosen.zip].filter(Boolean).join(', ');
+      var ov=document.createElement('div');
+      ov.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.9);z-index:950;display:flex;align-items:center;justify-content:center;padding:20px;';
+      var card=document.createElement('div');
+      card.style.cssText='background:#1a1c20;border:2px solid #c60000;border-radius:10px;max-width:420px;width:100%;padding:20px;color:#eee;font-size:15px;line-height:1.45;';
+      var warn='';
+      if(otherTowns.length){
+        warn='<div style="background:#3a2c00;border-left:4px solid #e0a000;padding:10px 12px;margin:14px 0;border-radius:4px;font-size:14px;">'+
+             '<strong style="color:#ffc83d;">Careful - the same house number also matched in:</strong><br>'+
+             otherTowns.map(function(t){return '&bull; '+t;}).join('<br>')+
+             '<br><span style="color:#bbb;">Check the town and the street before you accept this.</span></div>';
+      }
+      card.innerHTML='<div style="font-size:13px;letter-spacing:.08em;color:#e0a000;text-transform:uppercase;margin-bottom:10px;">Confirm the property address</div>'+
+        '<div style="font-size:20px;font-weight:700;color:#fff;">'+full.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>'+
+        warn+
+        '<div style="color:#aaa;font-size:13px;margin:14px 0 16px;">This names the job folder and every document from this inspection. Fixing it later means re-filing all of them.</div>'+
+        '<button type="button" id="acYes" style="width:100%;padding:14px;font-size:16px;font-weight:700;background:#1d7a33;color:#fff;border:none;border-radius:6px;cursor:pointer;">Yes - this is the property</button>'+
+        '<button type="button" id="acNo" style="width:100%;padding:12px;font-size:15px;margin-top:8px;background:transparent;color:#ccc;border:1px solid #555;border-radius:6px;cursor:pointer;">No - let me keep typing</button>';
+      ov.appendChild(card); document.body.appendChild(ov);
+      function shut(){ try{ document.body.removeChild(ov); }catch(_){} }
+      card.querySelector('#acYes').addEventListener('click', function(){ shut(); onYes(); });
+      card.querySelector('#acNo').addEventListener('click', function(){ shut(); try{ inpEl && inpEl.focus(); }catch(_){} });
+      ov.addEventListener('click', function(e){ if(e.target===ov) shut(); });
+    }
+    /* The other towns that returned the SAME house number in this very response. */
+    function sameNumberElsewhere(chosen, loc, feats){
+      var out=[];
+      if(!chosen.hn) return out;
+      (feats||[]).forEach(function(f){
+        if(f===loc) return;
+        if(f.hn===chosen.hn && (f.city||'').toLowerCase()!==(chosen.city||'').toLowerCase()){
+          out.push([f.city,f.st].filter(Boolean).join(', '));
+        }
+      });
+      return out;
+    }
     function renderList(feats){
       list.innerHTML='';
       if(!feats.length){ close(); return; }
@@ -4803,7 +4848,11 @@ function resetAll(){
             if(typed){ chosen={street:typed+' '+loc.streetName, streetName:loc.streetName, hn:typed, city:loc.city, st:loc.st, zip:loc.zip}; }
           }
           acSession=null;                                 // a pick ends the Places billing session
-          try{ onPick(chosen); }catch(e){} close();
+          /* GATED (2026-12-02). Was: straight through to onPick, no confirmation - the same hole
+             roof-inspector closed on 2026-10-13 and that was never ported here. */
+          close();
+          confirmAddress(chosen, sameNumberElsewhere(chosen, loc, feats),
+                         function(){ try{ onPick(chosen); }catch(e){} }, inp);
         });
         list.appendChild(b);
       });
